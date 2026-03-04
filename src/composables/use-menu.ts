@@ -9,10 +9,17 @@ export async function openFileDialog(store: EditorStore) {
     const { open } = await import('@tauri-apps/plugin-dialog')
     const { readFile } = await import('@tauri-apps/plugin-fs')
     const path = await open({
-      filters: [{ name: 'Figma file', extensions: ['fig'] }],
+      filters: [
+        { name: 'Design files', extensions: ['fig', 'yaml', 'yml'] }
+      ],
       multiple: false
     })
     if (!path) return
+    const ext = (path as string).split('.').pop()?.toLowerCase()
+    if (ext === 'yaml' || ext === 'yml') {
+      await store.openYamlFile(path as string)
+      return
+    }
     const bytes = await readFile(path as string)
     const file = new File([bytes], (path as string).split('/').pop() ?? 'file.fig')
     await store.openFigFile(file, undefined, path as string)
@@ -24,13 +31,22 @@ export async function openFileDialog(store: EditorStore) {
       const [handle] = await window.showOpenFilePicker({
         types: [
           {
-            description: 'Figma file',
-            accept: { 'application/octet-stream': ['.fig'] }
+            description: 'Design files',
+            accept: {
+              'application/octet-stream': ['.fig'],
+              'text/yaml': ['.yaml', '.yml'],
+              'application/zip': ['.zip']
+            }
           }
         ]
       })
       const file = await handle.getFile()
-      await store.openFigFile(file, handle)
+      const ext = file.name.split('.').pop()?.toLowerCase()
+      if (ext === 'yaml' || ext === 'yml' || ext === 'zip') {
+        await store.openYamlFromBrowser(file)
+      } else {
+        await store.openFigFile(file, handle)
+      }
       return
     } catch (e) {
       if ((e as Error).name === 'AbortError') return
@@ -39,10 +55,16 @@ export async function openFileDialog(store: EditorStore) {
 
   const input = document.createElement('input')
   input.type = 'file'
-  input.accept = '.fig'
+  input.accept = '.fig,.yaml,.yml,.zip'
   input.addEventListener('change', () => {
     const file = input.files?.[0]
-    if (file) store.openFigFile(file)
+    if (!file) return
+    const ext = file.name.split('.').pop()?.toLowerCase()
+    if (ext === 'yaml' || ext === 'yml' || ext === 'zip') {
+      store.openYamlFromBrowser(file)
+    } else {
+      store.openFigFile(file)
+    }
   })
   input.click()
 }

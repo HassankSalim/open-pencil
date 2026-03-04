@@ -582,6 +582,110 @@ export function createEditorStore() {
     }
   }
 
+  /**
+   * Open a YAML design file (Tauri path — reads file + sibling assets directory).
+   */
+  async function openYamlFile(yamlPath: string) {
+    try {
+      const { importSceneGraphFromYaml } = await import('@open-pencil/core')
+      const { readFile: tauriRead, readDir, exists } = await import('@tauri-apps/plugin-fs')
+
+      // Read YAML text
+      const yamlBytes = await tauriRead(yamlPath)
+      const yamlString = new TextDecoder().decode(yamlBytes)
+
+      // Load assets from sibling {name}.assets/images/ directory
+      const assets = new Map<string, Uint8Array>()
+      const baseName = yamlPath.replace(/\.(yaml|yml)$/i, '')
+      const assetsImagesDir = `${baseName}.assets/images`
+      if (await exists(assetsImagesDir)) {
+        const entries = await readDir(assetsImagesDir)
+        for (const entry of entries) {
+          if (!entry.name || entry.isDirectory) continue
+          const dotIdx = entry.name.lastIndexOf('.')
+          const hash16 = dotIdx >= 0 ? entry.name.slice(0, dotIdx) : entry.name
+          const bytes = await tauriRead(`${assetsImagesDir}/${entry.name}`)
+          assets.set(hash16, new Uint8Array(bytes))
+        }
+      }
+
+      const imported = importSceneGraphFromYaml(yamlString, { assets })
+      graph = imported
+      computeAllLayouts(graph)
+      undo.clear()
+      pageViewports.clear()
+      fileHandle = null
+      filePath = null
+      const fileName = yamlPath.split('/').pop() ?? 'design.yaml'
+      state.documentName = fileName.replace(/\.(yaml|yml)$/i, '')
+      state.selectedIds = new Set()
+      const firstPage = graph.getPages()[0]
+      state.currentPageId = firstPage?.id ?? graph.rootId
+      state.panX = 0
+      state.panY = 0
+      state.zoom = 1
+      state.pageColor = { ...CANVAS_BG_COLOR }
+      requestRender()
+    } catch (e) {
+      console.error('Failed to open YAML file:', e)
+    }
+  }
+
+  /**
+   * Open a YAML design file from browser (accepts .yaml or .zip containing yaml + assets).
+   */
+  async function openYamlFromBrowser(file: File) {
+    try {
+      const { importSceneGraphFromYaml } = await import('@open-pencil/core')
+
+      let yamlString: string
+      const assets = new Map<string, Uint8Array>()
+
+      const ext = file.name.split('.').pop()?.toLowerCase()
+      if (ext === 'zip') {
+        // Unzip: find .yaml file and assets
+        const { unzipSync } = await import('fflate')
+        const zipBytes = new Uint8Array(await file.arrayBuffer())
+        const unzipped = unzipSync(zipBytes)
+        let yamlContent: Uint8Array | null = null
+        for (const [path, bytes] of Object.entries(unzipped)) {
+          if (path.endsWith('.yaml') || path.endsWith('.yml')) {
+            yamlContent = bytes
+          } else if (path.includes('/images/')) {
+            // Extract hash16 from path like "design.assets/images/abc123.png"
+            const filename = path.split('/').pop() ?? ''
+            const dotIdx = filename.lastIndexOf('.')
+            const hash16 = dotIdx >= 0 ? filename.slice(0, dotIdx) : filename
+            assets.set(hash16, bytes)
+          }
+        }
+        if (!yamlContent) throw new Error('No .yaml file found in ZIP')
+        yamlString = new TextDecoder().decode(yamlContent)
+      } else {
+        yamlString = await file.text()
+      }
+
+      const imported = importSceneGraphFromYaml(yamlString, { assets })
+      graph = imported
+      computeAllLayouts(graph)
+      undo.clear()
+      pageViewports.clear()
+      fileHandle = null
+      filePath = null
+      state.documentName = file.name.replace(/\.(yaml|yml|zip)$/i, '')
+      state.selectedIds = new Set()
+      const firstPage = graph.getPages()[0]
+      state.currentPageId = firstPage?.id ?? graph.rootId
+      state.panX = 0
+      state.panY = 0
+      state.zoom = 1
+      state.pageColor = { ...CANVAS_BG_COLOR }
+      requestRender()
+    } catch (e) {
+      console.error('Failed to open YAML file:', e)
+    }
+  }
+
   function setCanvasKit(
     ck: import('canvaskit-wasm').CanvasKit,
     renderer: import('@/engine/renderer').SkiaRenderer
@@ -1935,6 +2039,8 @@ export function createEditorStore() {
     startTextEditing,
     commitTextEdit,
     openFigFile,
+    openYamlFile,
+    openYamlFromBrowser,
     saveFigFile,
     setCanvasKit,
     saveFigFileAs,

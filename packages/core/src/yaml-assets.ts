@@ -8,7 +8,7 @@
  */
 
 import { createHash } from 'node:crypto'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, writeFile, readdir, readFile } from 'node:fs/promises'
 import { join, basename } from 'node:path'
 
 /**
@@ -81,6 +81,35 @@ export async function writeAssets(
     // Path is relative to where the .yaml file will be written (sibling of outputDir).
     // Use basename so absolute paths like "/out/design.assets" become "./design.assets/images/..."
     result.set(sceneHash, `./${basename(outputDir)}/images/${filename}`)
+  }
+
+  return result
+}
+
+/**
+ * Read all image assets from `<assetsDir>/images/` and return a Map
+ * of hash16 → raw bytes. The hash16 is extracted from the filename
+ * (everything before the last dot).
+ *
+ * For use with `importSceneGraphFromYaml({ assets: readAssets(...) })`.
+ */
+export async function readAssets(assetsDir: string): Promise<Map<string, Uint8Array>> {
+  const imagesDir = join(assetsDir, 'images')
+  const result = new Map<string, Uint8Array>()
+
+  let files: string[]
+  try {
+    files = await readdir(imagesDir)
+  } catch {
+    // Directory doesn't exist — no assets
+    return result
+  }
+
+  for (const file of files) {
+    const dotIdx = file.lastIndexOf('.')
+    const hash16 = dotIdx >= 0 ? file.slice(0, dotIdx) : file
+    const bytes = await readFile(join(imagesDir, file))
+    result.set(hash16, new Uint8Array(bytes))
   }
 
   return result

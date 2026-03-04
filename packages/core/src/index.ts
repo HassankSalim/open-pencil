@@ -174,3 +174,4 @@ export {
 } from './kiwi/protocol'
 
 export { exportSceneGraphToYaml, type ExportYamlOptions } from './yaml-export'
+export { importSceneGraphFromYaml, type ImportYamlOptions } from './yaml-import'
