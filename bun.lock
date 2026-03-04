@@ -60,7 +60,7 @@
     },
     "packages/cli": {
       "name": "@open-pencil/cli",
-      "version": "0.4.0",
+      "version": "0.4.1",
       "bin": {
         "openpencil": "./src/index.ts",
       },
@@ -76,12 +76,13 @@
     },
     "packages/core": {
       "name": "@open-pencil/core",
-      "version": "0.4.0",
+      "version": "0.4.1",
       "dependencies": {
         "canvaskit-wasm": "^0.40.0",
         "culori": "^4.0.2",
         "fflate": "^0.8.2",
         "fzstd": "^0.1.1",
+        "yaml": "^2.7.1",
         "yoga-layout": "^3.2.1",
       },
       "devDependencies": {
@@ -98,7 +99,7 @@
     },
     "packages/mcp": {
       "name": "@open-pencil/mcp",
-      "version": "0.4.0",
+      "version": "0.4.1",
       "bin": {
         "openpencil-mcp": "./dist/index.js",
         "openpencil-mcp-http": "./dist/http.js",

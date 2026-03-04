@@ -172,3 +172,5 @@ export {
   parseVarint,
   FIG_WIRE_MAGIC
 } from './kiwi/protocol'
+
+export { exportSceneGraphToYaml, type ExportYamlOptions } from './yaml-export'

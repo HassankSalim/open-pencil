@@ -1,0 +1,639 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://open-pencil.dev/schemas/design.yaml/v1",
+  "title": "OpenPencil YAML Design Format",
+  "description": "Schema for open-pencil-yaml format v1. Export-only (Fig → YAML) in v1; import deferred to v2.",
+  "type": "object",
+  "required": ["format", "version", "name", "pages"],
+  "additionalProperties": false,
+  "properties": {
+    "format": {
+      "type": "string",
+      "const": "open-pencil-yaml",
+      "description": "Format identifier. Always 'open-pencil-yaml'."
+    },
+    "version": {
+      "type": "integer",
+      "const": 1,
+      "description": "Format version. Currently always 1."
+    },
+    "name": {
+      "type": "string",
+      "description": "Document/file name."
+    },
+    "variables": {
+      "$ref": "#/definitions/VariablesSection",
+      "description": "Design token collections (optional)."
+    },
+    "components": {
+      "type": "array",
+      "description": "Top-level component definitions. Instances on pages reference these by componentId.",
+      "items": { "$ref": "#/definitions/SceneNode" }
+    },
+    "pages": {
+      "type": "array",
+      "description": "Pages (CANVAS nodes). Each page contains a children array of top-level frames.",
+      "minItems": 1,
+      "items": { "$ref": "#/definitions/Page" }
+    }
+  },
+
+  "definitions": {
+
+    "Color": {
+      "type": "string",
+      "description": "8-character hex color: #RRGGBBAA. Alpha 'FF' = fully opaque, '00' = fully transparent. All color values in this format use 8 chars.",
+      "pattern": "^#[0-9A-Fa-f]{8}$",
+      "examples": ["#FF5733FF", "#FFFFFF00", "#111111FF"]
+    },
+
+    "GradientStop": {
+      "type": "object",
+      "required": ["position", "color"],
+      "additionalProperties": false,
+      "properties": {
+        "position": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Stop position in [0, 1]."
+        },
+        "color": { "$ref": "#/definitions/Color" }
+      }
+    },
+
+    "GradientTransform": {
+      "type": "array",
+      "description": "2x3 affine transformation matrix as [[m00, m01, m02], [m10, m11, m12]].",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "type": "array",
+        "minItems": 3,
+        "maxItems": 3,
+        "items": { "type": "number" }
+      }
+    },
+
+    "Fill": {
+      "type": "object",
+      "required": ["type"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["SOLID", "GRADIENT_LINEAR", "GRADIENT_RADIAL", "GRADIENT_ANGULAR", "GRADIENT_DIAMOND", "IMAGE"],
+          "description": "Fill type."
+        },
+        "visible": {
+          "type": "boolean",
+          "default": true,
+          "description": "Whether this fill layer is visible. Omitted when true."
+        },
+        "blendMode": {
+          "type": "string",
+          "description": "Blend mode for this fill layer. Omitted when NORMAL.",
+          "enum": ["NORMAL", "DARKEN", "MULTIPLY", "COLOR_BURN", "LIGHTEN", "SCREEN",
+                   "COLOR_DODGE", "OVERLAY", "SOFT_LIGHT", "HARD_LIGHT", "DIFFERENCE",
+                   "EXCLUSION", "HUE", "SATURATION", "COLOR", "LUMINOSITY"]
+        },
+
+        "color": {
+          "$ref": "#/definitions/Color",
+          "description": "Fill color. Required for SOLID fills; for gradients this is the base color (typically unused)."
+        },
+        "opacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Fill-layer opacity (separate from per-stop alpha). Omitted when 1."
+        },
+
+        "gradientStops": {
+          "type": "array",
+          "description": "Gradient color stops. Required for gradient fills.",
+          "items": { "$ref": "#/definitions/GradientStop" }
+        },
+        "gradientTransform": {
+          "$ref": "#/definitions/GradientTransform",
+          "description": "Gradient transform matrix. Required for gradient fills."
+        },
+
+        "src": {
+          "type": "string",
+          "description": "Relative path to image asset file. Required for IMAGE fills. Format: './design.assets/images/{hash16}.{ext}'."
+        },
+        "scaleMode": {
+          "type": "string",
+          "enum": ["FILL", "FIT", "CROP", "TILE"],
+          "description": "Image scale mode. Required for IMAGE fills."
+        },
+        "imageTransform": {
+          "$ref": "#/definitions/GradientTransform",
+          "description": "Image positioning transform. Present for CROP scale mode."
+        }
+      }
+    },
+
+    "Stroke": {
+      "type": "object",
+      "required": ["color"],
+      "additionalProperties": false,
+      "properties": {
+        "color": { "$ref": "#/definitions/Color" },
+        "weight": {
+          "type": "number",
+          "description": "Stroke weight in pixels. Omitted when 1."
+        },
+        "opacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Stroke opacity. Omitted when 1."
+        },
+        "visible": {
+          "type": "boolean",
+          "default": true,
+          "description": "Stroke visibility. Omitted when true."
+        },
+        "align": {
+          "type": "string",
+          "enum": ["INSIDE", "CENTER", "OUTSIDE"],
+          "description": "Stroke alignment. Omitted when CENTER."
+        },
+        "cap": {
+          "type": "string",
+          "enum": ["NONE", "ROUND", "SQUARE", "ARROW_LINES", "ARROW_EQUILATERAL"],
+          "description": "Stroke cap style. Omitted when NONE."
+        },
+        "join": {
+          "type": "string",
+          "enum": ["MITER", "BEVEL", "ROUND"],
+          "description": "Stroke join style. Omitted when MITER."
+        },
+        "dashPattern": {
+          "type": "array",
+          "items": { "type": "number" },
+          "description": "Dash pattern [dashLength, gapLength, ...]. Omitted when empty (solid stroke)."
+        }
+      }
+    },
+
+    "Effect": {
+      "type": "object",
+      "required": ["type"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["DROP_SHADOW", "INNER_SHADOW", "LAYER_BLUR", "BACKGROUND_BLUR", "FOREGROUND_BLUR"]
+        },
+        "visible": {
+          "type": "boolean",
+          "default": true,
+          "description": "Effect visibility. Omitted when true."
+        },
+        "color": {
+          "$ref": "#/definitions/Color",
+          "description": "Shadow color. Present for DROP_SHADOW and INNER_SHADOW."
+        },
+        "offset": {
+          "type": "object",
+          "required": ["x", "y"],
+          "additionalProperties": false,
+          "properties": {
+            "x": { "type": "number" },
+            "y": { "type": "number" }
+          },
+          "description": "Shadow offset. Present for DROP_SHADOW and INNER_SHADOW."
+        },
+        "radius": {
+          "type": "number",
+          "description": "Blur radius."
+        },
+        "spread": {
+          "type": "number",
+          "description": "Shadow spread. Present for DROP_SHADOW and INNER_SHADOW. Omitted when 0."
+        },
+        "blendMode": {
+          "type": "string",
+          "description": "Shadow blend mode. Omitted when NORMAL."
+        }
+      }
+    },
+
+    "LayoutInfo": {
+      "type": "object",
+      "description": "Auto Layout configuration. Only present when layoutMode is HORIZONTAL or VERTICAL.",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["HORIZONTAL", "VERTICAL"],
+          "description": "Auto Layout direction."
+        },
+        "wrap": {
+          "type": "boolean",
+          "description": "Whether children wrap to the next line. Omitted when false."
+        },
+        "gap": {
+          "type": "number",
+          "description": "Gap between children (itemSpacing). Omitted when 0."
+        },
+        "counterAxisSpacing": {
+          "type": "number",
+          "description": "Gap between wrapped rows/columns. Omitted when 0."
+        },
+        "primaryAxisAlign": {
+          "type": "string",
+          "enum": ["MIN", "CENTER", "MAX", "SPACE_BETWEEN"],
+          "description": "Alignment on the primary axis. Omitted when MIN."
+        },
+        "counterAxisAlign": {
+          "type": "string",
+          "enum": ["MIN", "CENTER", "MAX", "BASELINE"],
+          "description": "Alignment on the counter axis. Omitted when MIN."
+        },
+        "primaryAxisSizing": {
+          "type": "string",
+          "enum": ["FIXED", "HUG"],
+          "description": "Primary axis sizing mode. Omitted when FIXED."
+        },
+        "counterAxisSizing": {
+          "type": "string",
+          "enum": ["FIXED", "HUG"],
+          "description": "Counter axis sizing mode. Omitted when FIXED."
+        },
+        "padding": {
+          "type": "object",
+          "description": "Inner padding. Present when any padding value is non-zero.",
+          "additionalProperties": false,
+          "properties": {
+            "top": { "type": "number" },
+            "right": { "type": "number" },
+            "bottom": { "type": "number" },
+            "left": { "type": "number" }
+          }
+        },
+        "counterAxisAlignContent": {
+          "type": "string",
+          "enum": ["AUTO", "SPACE_BETWEEN"],
+          "description": "Alignment of wrapped lines. Omitted when AUTO."
+        },
+        "strokesIncludedInLayout": {
+          "type": "boolean",
+          "description": "Whether stroke weight is included in layout calculations. Omitted when false."
+        }
+      }
+    },
+
+    "StyleRun": {
+      "type": "object",
+      "required": ["start", "length"],
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "type": "integer",
+          "description": "Character index of the run start."
+        },
+        "length": {
+          "type": "integer",
+          "description": "Number of characters in the run."
+        },
+        "style": {
+          "type": "object",
+          "description": "Style overrides for this run. Only properties that differ from node defaults are included.",
+          "additionalProperties": false,
+          "properties": {
+            "fontFamily": { "type": "string" },
+            "fontWeight": { "type": "number" },
+            "italic": { "type": "boolean" },
+            "fontSize": { "type": "number" },
+            "color": { "$ref": "#/definitions/Color" },
+            "textDecoration": { "type": "string", "enum": ["NONE", "UNDERLINE", "STRIKETHROUGH"] },
+            "textCase": { "type": "string", "enum": ["ORIGINAL", "UPPER", "LOWER", "TITLE"] },
+            "lineHeight": { "type": ["number", "null"] },
+            "letterSpacing": { "type": "number" },
+            "hyperlink": {
+              "type": "object",
+              "description": "Hyperlink on this text run.",
+              "additionalProperties": false,
+              "properties": {
+                "type": { "type": "string", "enum": ["URL", "NODE"] },
+                "url": { "type": "string" },
+                "nodeId": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    },
+
+    "VectorVertex": {
+      "type": "object",
+      "required": ["x", "y"],
+      "additionalProperties": false,
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "cornerRadius": { "type": "number", "description": "Omitted when 0." },
+        "handleMirroring": {
+          "type": "string",
+          "enum": ["NONE", "ANGLE", "ANGLE_AND_LENGTH"],
+          "description": "Handle mirroring mode. Omitted when NONE."
+        }
+      }
+    },
+
+    "VectorSegment": {
+      "type": "object",
+      "required": ["start", "end"],
+      "additionalProperties": false,
+      "properties": {
+        "start": { "type": "integer", "description": "Index into vertices array." },
+        "end": { "type": "integer", "description": "Index into vertices array." },
+        "tangentStart": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "x": { "type": "number" }, "y": { "type": "number" } },
+          "description": "Bezier tangent at start vertex. Omitted when {x:0, y:0}."
+        },
+        "tangentEnd": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "x": { "type": "number" }, "y": { "type": "number" } },
+          "description": "Bezier tangent at end vertex. Omitted when {x:0, y:0}."
+        }
+      }
+    },
+
+    "VectorRegion": {
+      "type": "object",
+      "required": ["windingRule", "loops"],
+      "additionalProperties": false,
+      "properties": {
+        "windingRule": { "type": "string", "enum": ["NONZERO", "EVENODD"] },
+        "loops": {
+          "type": "array",
+          "description": "Each loop is an ordered list of segment indices forming a closed polygon.",
+          "items": {
+            "type": "array",
+            "items": { "type": "integer" }
+          }
+        }
+      }
+    },
+
+    "VectorNetwork": {
+      "type": "object",
+      "description": "Full lossless vector path data for round-trip fidelity.",
+      "required": ["vertices", "segments"],
+      "additionalProperties": false,
+      "properties": {
+        "vertices": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/VectorVertex" }
+        },
+        "segments": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/VectorSegment" }
+        },
+        "regions": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/VectorRegion" },
+          "description": "Omitted when empty."
+        }
+      }
+    },
+
+    "ArcData": {
+      "type": "object",
+      "description": "Arc/ellipse sweep data. Present only on ELLIPSE nodes.",
+      "required": ["startingAngle", "endingAngle", "innerRadius"],
+      "additionalProperties": false,
+      "properties": {
+        "startingAngle": { "type": "number", "description": "Start angle in radians." },
+        "endingAngle": { "type": "number", "description": "End angle in radians." },
+        "innerRadius": { "type": "number", "minimum": 0, "maximum": 1, "description": "Donut hole ratio [0,1]." }
+      }
+    },
+
+    "SceneNode": {
+      "type": "object",
+      "description": "A single design node. Property order in output: id → type → name → x/y/width/height → layout → fills → strokes → effects → children.",
+      "required": ["id", "type", "name"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "description": "Unique node ID (Figma session:local format, e.g. '1:23')." },
+        "type": {
+          "type": "string",
+          "enum": ["CANVAS", "FRAME", "RECTANGLE", "ROUNDED_RECTANGLE", "ELLIPSE",
+                   "TEXT", "LINE", "STAR", "POLYGON", "VECTOR", "GROUP",
+                   "SECTION", "COMPONENT", "COMPONENT_SET", "INSTANCE",
+                   "CONNECTOR", "SHAPE_WITH_TEXT"],
+          "description": "Node type."
+        },
+        "name": { "type": "string" },
+
+        "x": { "type": "number", "description": "X position relative to parent. Omitted when 0." },
+        "y": { "type": "number", "description": "Y position relative to parent. Omitted when 0." },
+        "width": { "type": "number", "description": "Node width in pixels." },
+        "height": { "type": "number", "description": "Node height in pixels." },
+        "rotation": { "type": "number", "description": "Rotation in degrees. Omitted when 0." },
+
+        "visible": { "type": "boolean", "description": "Node visibility. Omitted when true." },
+        "locked": { "type": "boolean", "description": "Whether node is locked. Omitted when false." },
+        "opacity": { "type": "number", "minimum": 0, "maximum": 1, "description": "Node opacity. Omitted when 1." },
+        "blendMode": { "type": "string", "description": "Node blend mode. Omitted when NORMAL." },
+        "clipsContent": { "type": "boolean", "description": "Whether content is clipped. Omitted when false." },
+        "isMask": { "type": "boolean", "description": "Whether this node is a mask. Omitted when false." },
+        "maskType": { "type": "string", "enum": ["ALPHA", "VECTOR", "LUMINANCE"], "description": "Mask type. Present only when isMask is true." },
+
+        "cornerRadius": { "type": "number", "description": "Uniform corner radius. Omitted when 0." },
+        "topLeftRadius": { "type": "number", "description": "Top-left corner radius. Present when independentCorners is true." },
+        "topRightRadius": { "type": "number", "description": "Top-right corner radius. Present when independentCorners is true." },
+        "bottomRightRadius": { "type": "number", "description": "Bottom-right corner radius. Present when independentCorners is true." },
+        "bottomLeftRadius": { "type": "number", "description": "Bottom-left corner radius. Present when independentCorners is true." },
+        "cornerSmoothing": { "type": "number", "minimum": 0, "maximum": 1, "description": "Corner smoothing (0=sharp, 1=circular). Omitted when 0." },
+
+        "layout": {
+          "$ref": "#/definitions/LayoutInfo",
+          "description": "Auto Layout settings. Present only when layoutMode is not NONE."
+        },
+        "layoutPositioning": {
+          "type": "string",
+          "enum": ["AUTO", "ABSOLUTE"],
+          "description": "How this child is positioned within a parent Auto Layout. Omitted when AUTO."
+        },
+        "layoutGrow": { "type": "number", "description": "Flex grow factor within parent Auto Layout. Omitted when 0." },
+        "layoutAlignSelf": { "type": "string", "enum": ["AUTO", "STRETCH"], "description": "Self-alignment within parent Auto Layout. Omitted when AUTO." },
+        "minWidth": { "type": ["number", "null"], "description": "Minimum width constraint. Omitted when null." },
+        "maxWidth": { "type": ["number", "null"], "description": "Maximum width constraint. Omitted when null." },
+        "minHeight": { "type": ["number", "null"], "description": "Minimum height constraint. Omitted when null." },
+        "maxHeight": { "type": ["number", "null"], "description": "Maximum height constraint. Omitted when null." },
+        "horizontalConstraint": { "type": "string", "description": "Horizontal resize constraint. Omitted when SCALE." },
+        "verticalConstraint": { "type": "string", "description": "Vertical resize constraint. Omitted when SCALE." },
+
+        "fills": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/Fill" },
+          "description": "Fill layers (bottom to top). Omitted when empty."
+        },
+        "strokes": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/Stroke" },
+          "description": "Stroke layers. Omitted when empty."
+        },
+        "independentStrokeWeights": { "type": "boolean", "description": "Whether borders use per-side weights. Omitted when false." },
+        "borderTopWeight": { "type": "number", "description": "Top border weight. Present when independentStrokeWeights is true." },
+        "borderRightWeight": { "type": "number", "description": "Right border weight. Present when independentStrokeWeights is true." },
+        "borderBottomWeight": { "type": "number", "description": "Bottom border weight. Present when independentStrokeWeights is true." },
+        "borderLeftWeight": { "type": "number", "description": "Left border weight. Present when independentStrokeWeights is true." },
+        "strokeCap": { "type": "string", "description": "Default stroke cap for this node's strokes. Omitted when NONE." },
+        "strokeJoin": { "type": "string", "description": "Default stroke join. Omitted when MITER." },
+        "strokeMiterLimit": { "type": "number", "description": "Stroke miter limit. Omitted when 4 (default)." },
+        "dashPattern": { "type": "array", "items": { "type": "number" }, "description": "Node-level dash pattern. Omitted when empty." },
+
+        "effects": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/Effect" },
+          "description": "Effects (shadows, blurs). Omitted when empty."
+        },
+
+        "text": { "type": "string", "description": "Text content. Present only on TEXT nodes." },
+        "fontSize": { "type": "number", "description": "Font size. Present on TEXT nodes." },
+        "fontFamily": { "type": "string", "description": "Font family name. Present on TEXT nodes." },
+        "fontWeight": { "type": "number", "description": "Font weight (100-900). Present on TEXT nodes." },
+        "italic": { "type": "boolean", "description": "Italic style. Omitted when false." },
+        "textAlignHorizontal": { "type": "string", "enum": ["LEFT", "CENTER", "RIGHT", "JUSTIFIED"], "description": "Horizontal text alignment. Omitted when LEFT." },
+        "textAlignVertical": { "type": "string", "enum": ["TOP", "CENTER", "BOTTOM"], "description": "Vertical text alignment. Omitted when TOP." },
+        "textAutoResize": { "type": "string", "enum": ["NONE", "WIDTH_AND_HEIGHT", "HEIGHT", "TRUNCATE"], "description": "Text auto-resize mode. Omitted when NONE." },
+        "textCase": { "type": "string", "enum": ["ORIGINAL", "UPPER", "LOWER", "TITLE"], "description": "Text case transform. Omitted when ORIGINAL." },
+        "textDecoration": { "type": "string", "enum": ["NONE", "UNDERLINE", "STRIKETHROUGH"], "description": "Text decoration. Omitted when NONE." },
+        "lineHeight": { "type": ["number", "null"], "description": "Line height in pixels (null = auto). Present on TEXT nodes when set." },
+        "letterSpacing": { "type": "number", "description": "Letter spacing in pixels. Omitted when 0." },
+        "maxLines": { "type": ["integer", "null"], "description": "Max text lines (null = unlimited). Omitted when null." },
+        "textTruncation": { "type": "string", "enum": ["DISABLED", "ENDING"], "description": "Text truncation mode. Omitted when DISABLED." },
+        "styleRuns": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/StyleRun" },
+          "description": "Per-character style overrides. Omitted when empty."
+        },
+
+        "path": { "type": "string", "description": "Pre-computed SVG path string for external tools. Present on VECTOR nodes." },
+        "fillRule": { "type": "string", "enum": ["NONZERO", "EVENODD"], "description": "SVG fill rule. Present on VECTOR nodes." },
+        "vectorNetwork": {
+          "$ref": "#/definitions/VectorNetwork",
+          "description": "Lossless vector network data. Present on VECTOR nodes alongside 'path'."
+        },
+        "arcData": {
+          "$ref": "#/definitions/ArcData",
+          "description": "Arc sweep data. Present on ELLIPSE nodes when not a full ellipse."
+        },
+        "pointCount": { "type": "integer", "description": "Number of points. Present on STAR and POLYGON nodes." },
+        "starInnerRadius": { "type": "number", "minimum": 0, "maximum": 1, "description": "Star inner radius ratio. Present on STAR nodes." },
+
+        "componentId": { "type": "string", "description": "ID of the referenced component definition. Present on INSTANCE nodes." },
+        "overrides": {
+          "type": "object",
+          "description": "Property overrides for a component instance. Keys are 'childId.propertyName' paths.",
+          "additionalProperties": true
+        },
+
+        "boundVariables": {
+          "type": "object",
+          "description": "Variable bindings. Keys are property paths (e.g. 'fills/0/color'), values are variable IDs.",
+          "additionalProperties": { "type": "string" }
+        },
+
+        "expanded": { "type": "boolean", "description": "Whether the node is expanded in the layers panel. Omitted when false." },
+        "autoRename": { "type": "boolean", "description": "Whether name auto-updates. Omitted when false." },
+        "itemReverseZIndex": { "type": "boolean", "description": "Whether child z-order is reversed in layout. Omitted when false." },
+
+        "children": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/SceneNode" },
+          "description": "Child nodes. Omitted when empty."
+        }
+      }
+    },
+
+    "Page": {
+      "type": "object",
+      "description": "A design page (CANVAS node).",
+      "required": ["id", "name"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "background": {
+          "$ref": "#/definitions/Color",
+          "description": "Canvas background color. Omitted when default (#F5F5F5FF)."
+        },
+        "children": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/SceneNode" },
+          "description": "Top-level frames and other nodes on this page."
+        }
+      }
+    },
+
+    "Variable": {
+      "type": "object",
+      "required": ["id", "name", "type", "values"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string", "description": "Variable path name, e.g. 'colors/primary'." },
+        "type": { "type": "string", "enum": ["COLOR", "FLOAT", "STRING", "BOOLEAN"] },
+        "description": { "type": "string", "description": "Omitted when empty." },
+        "hiddenFromPublishing": { "type": "boolean", "description": "Omitted when false." },
+        "values": {
+          "type": "object",
+          "description": "Map of modeId → value. COLOR values use #RRGGBBAA hex; FLOAT uses number; STRING uses string; BOOLEAN uses boolean.",
+          "additionalProperties": true
+        }
+      }
+    },
+
+    "VariableCollection": {
+      "type": "object",
+      "required": ["id", "name", "modes", "variables"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "defaultModeId": { "type": "string" },
+        "modes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "name"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string" },
+              "name": { "type": "string" }
+            }
+          }
+        },
+        "variables": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/Variable" }
+        }
+      }
+    },
+
+    "VariablesSection": {
+      "type": "object",
+      "description": "Design token collections.",
+      "required": ["collections"],
+      "additionalProperties": false,
+      "properties": {
+        "collections": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/VariableCollection" }
+        }
+      }
+    }
+  }
+}

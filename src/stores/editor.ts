@@ -650,6 +650,70 @@ export function createEditorStore() {
     downloadBlob(new Uint8Array(data), filename, 'application/octet-stream')
   }
 
+  function detectExt(bytes: Uint8Array): string {
+    if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return 'png'
+    if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'jpg'
+    if (bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+        bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) return 'webp'
+    if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46) return 'gif'
+    return 'bin'
+  }
+
+  async function hashBrowser(bytes: Uint8Array): Promise<string> {
+    const buf = await crypto.subtle.digest('SHA-256', bytes)
+    return Array.from(new Uint8Array(buf))
+      .map(b => b.toString(16).padStart(2, '0'))
+      .join('')
+      .slice(0, 16)
+  }
+
+  async function saveDocumentAsYaml() {
+    const { exportSceneGraphToYaml } = await import('@open-pencil/core')
+
+    const docName = state.documentName || 'design'
+    const assetsDirName = `${docName}.assets`
+    const { yaml, assets } = await exportSceneGraphToYaml(graph, { assetsDirName })
+    const yamlBytes = new TextEncoder().encode(yaml)
+
+    if (IS_TAURI) {
+      const { save } = await import('@tauri-apps/plugin-dialog')
+      const savePath = await save({
+        defaultPath: `${docName}.yaml`,
+        filters: [{ name: 'YAML', extensions: ['yaml'] }]
+      })
+      if (!savePath) return
+
+      const { writeFile, mkdir } = await import('@tauri-apps/plugin-fs')
+      await writeFile(savePath, yamlBytes)
+
+      if (assets.size > 0) {
+        const base = savePath.replace(/\.yaml$/i, '')
+        const imagesDir = `${base}.assets/images`
+        await mkdir(imagesDir, { recursive: true })
+        for (const [, bytes] of assets) {
+          const hash16 = await hashBrowser(bytes)
+          const ext = detectExt(bytes)
+          await writeFile(`${imagesDir}/${hash16}.${ext}`, bytes)
+        }
+      }
+      return
+    }
+
+    if (assets.size === 0) {
+      downloadBlob(yamlBytes, `${docName}.yaml`, 'text/yaml')
+      return
+    }
+
+    const { zipSync } = await import('fflate')
+    const zipFiles: Record<string, Uint8Array> = { [`${docName}.yaml`]: yamlBytes }
+    for (const [, bytes] of assets) {
+      const hash16 = await hashBrowser(bytes)
+      const ext = detectExt(bytes)
+      zipFiles[`${docName}.assets/images/${hash16}.${ext}`] = bytes
+    }
+    downloadBlob(zipSync(zipFiles), `${docName}.zip`, 'application/zip')
+  }
+
   async function writeFile(data: Uint8Array) {
     if (filePath && IS_TAURI) {
       const { writeFile: tauriWrite } = await import('@tauri-apps/plugin-fs')
@@ -1874,6 +1938,7 @@ export function createEditorStore() {
     saveFigFile,
     setCanvasKit,
     saveFigFileAs,
+    saveDocumentAsYaml,
     renderExportImage,
     exportSelection,
     updateNode,

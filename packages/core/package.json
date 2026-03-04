@@ -8,6 +8,10 @@
       "types": "./src/index.ts",
       "node": "./dist/index.js",
       "default": "./src/index.ts"
+    },
+    "./yaml-assets": {
+      "types": "./src/yaml-assets.ts",
+      "default": "./src/yaml-assets.ts"
     }
   },
   "main": "./src/index.ts",
@@ -31,6 +35,7 @@
     "culori": "^4.0.2",
     "fflate": "^0.8.2",
     "fzstd": "^0.1.1",
+    "yaml": "^2.7.1",
     "yoga-layout": "^3.2.1"
   },
   "devDependencies": {

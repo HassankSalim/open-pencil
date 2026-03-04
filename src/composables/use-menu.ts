@@ -51,6 +51,7 @@ const MENU_ACTIONS: Record<string, (store: EditorStore) => void> = {
   open: (store) => openFileDialog(store),
   save: (store) => store.saveFigFile(),
   'save-as': (store) => store.saveFigFileAs(),
+  'export-yaml': (store) => store.saveDocumentAsYaml(),
   duplicate: (store) => store.duplicateSelected(),
   delete: (store) => store.deleteSelected(),
   group: (store) => store.groupSelected(),

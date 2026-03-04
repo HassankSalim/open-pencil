@@ -58,6 +58,7 @@ const fileMenu: MenuItem[] = [
   { separator: true },
   { label: 'Save', shortcut: `${mod}S`, action: () => store.saveFigFile() },
   { label: 'Save as…', shortcut: `${mod}⇧S`, action: () => store.saveFigFileAs() },
+  { label: 'Save as YAML…', shortcut: `${mod}⇧Y`, action: () => store.saveDocumentAsYaml() },
   { separator: true },
   {
     label: 'Export selection…',

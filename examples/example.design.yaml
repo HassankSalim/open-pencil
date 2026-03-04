@@ -1,0 +1,418 @@
+# OpenPencil YAML Design Format — Annotated Example
+# Schema: open-pencil-yaml v1
+# Validation: packages/core/src/yaml-schema.json
+#
+# COLOR FORMAT: All colors are 8-character hex strings "#RRGGBBAA"
+#   Alpha: FF = fully opaque, 00 = fully transparent
+#   Examples: "#FF5733FF" (opaque orange), "#000000CC" (80% black)
+#
+# PROPERTY ORDER (canonical, for minimal Git diffs):
+#   id → type → name → x/y/width/height → layout → fills → strokes → effects → children
+#
+# DEFAULT ELISION: Properties at their default value are omitted to reduce verbosity.
+#   Defaults elided: visible=true, opacity=1, blendMode=NORMAL, rotation=0,
+#     x=0, y=0, cornerRadius=0, locked=false, isMask=false, expanded=false
+
+format: open-pencil-yaml
+version: 1
+name: "Example Design"
+
+# ─── DESIGN TOKENS ───────────────────────────────────────────────────────────
+# Variable collections define reusable design tokens.
+# Collections support multiple modes (e.g. Light/Dark theme).
+
+variables:
+  collections:
+    - id: "col-colors"
+      name: "Colors"
+      defaultModeId: "mode-light"
+      modes:
+        - id: "mode-light"
+          name: "Light"
+        - id: "mode-dark"
+          name: "Dark"
+      variables:
+        # COLOR variable — values are #RRGGBBAA hex strings
+        - id: "var-primary"
+          name: "colors/primary"
+          type: COLOR
+          values:
+            mode-light: "#FF5733FF"
+            mode-dark: "#AA3310FF"
+        - id: "var-surface"
+          name: "colors/surface"
+          type: COLOR
+          values:
+            mode-light: "#FFFFFFFF"
+            mode-dark: "#1A1A1AFF"
+        # FLOAT variable — values are plain numbers
+        - id: "var-radius-default"
+          name: "radius/default"
+          type: FLOAT
+          values:
+            mode-light: 8
+            mode-dark: 8
+
+    - id: "col-spacing"
+      name: "Spacing"
+      defaultModeId: "mode-default"
+      modes:
+        - id: "mode-default"
+          name: "Default"
+      variables:
+        - id: "var-space-md"
+          name: "space/md"
+          type: FLOAT
+          values:
+            mode-default: 16
+
+# ─── COMPONENTS ──────────────────────────────────────────────────────────────
+# Component definitions are hoisted here.
+# INSTANCE nodes on pages reference these by componentId.
+
+components:
+  - id: "comp-button"
+    type: COMPONENT
+    name: "Button/Primary"
+    width: 120
+    height: 40
+    layout:
+      mode: HORIZONTAL
+      primaryAxisAlign: CENTER
+      counterAxisAlign: CENTER
+      padding:
+        top: 8
+        right: 16
+        bottom: 8
+        left: 16
+    fills:
+      - type: SOLID
+        color: "#FF5733FF"
+    children:
+      - id: "comp-button-label"
+        type: TEXT
+        name: "Label"
+        width: 88
+        height: 24
+        text: "Button"
+        fontSize: 14
+        fontFamily: "Inter"
+        fontWeight: 600
+        fills:
+          - type: SOLID
+            color: "#FFFFFFFF"
+
+# ─── PAGES ───────────────────────────────────────────────────────────────────
+# Each page corresponds to a Figma canvas (CANVAS node).
+# background: canvas color (#RRGGBBAA). Omitted when default #F5F5F5FF.
+
+pages:
+  - id: "page-home"
+    name: "Home"
+    background: "#F0F0F0FF"
+    children:
+
+      # ── FRAME: Hero section ─────────────────────────────────────────────────
+      - id: "frame-hero"
+        type: FRAME
+        name: "Hero"
+        x: 0
+        y: 0
+        width: 1440
+        height: 900
+        clipsContent: true
+
+        # Auto Layout (layout: block is only present when layoutMode != NONE)
+        layout:
+          mode: HORIZONTAL
+          gap: 48
+          primaryAxisAlign: CENTER
+          counterAxisAlign: CENTER
+          padding:
+            top: 80
+            right: 120
+            bottom: 80
+            left: 120
+
+        fills:
+          - type: SOLID
+            color: "#FFFFFFFF"
+
+        # Shadow effect
+        effects:
+          - type: DROP_SHADOW
+            color: "#0000001A"    # 10% black
+            offset: { x: 0, y: 8 }
+            radius: 24
+            spread: 0
+
+        children:
+
+          # ── TEXT: Headline ──────────────────────────────────────────────────
+          - id: "text-headline"
+            type: TEXT
+            name: "Headline"
+            width: 600
+            height: 80
+            text: "Welcome to OpenPencil"
+            fontSize: 48
+            fontFamily: "Inter"
+            fontWeight: 700
+            # textAlignHorizontal omitted (default: LEFT)
+            fills:
+              - type: SOLID
+                color: "#111111FF"
+            # Variable binding: fills[0].color is driven by var-primary in light mode
+            boundVariables:
+              "fills/0/color": "var-primary"
+
+          # ── TEXT: Subheading with style runs ────────────────────────────────
+          - id: "text-sub"
+            type: TEXT
+            name: "Subheading"
+            x: 0
+            y: 96
+            width: 600
+            height: 60
+            text: "Design, export, and collaborate — all in one place."
+            fontSize: 18
+            fontFamily: "Inter"
+            fontWeight: 400
+            lineHeight: 28
+            fills:
+              - type: SOLID
+                color: "#555555FF"
+            # Style runs override specific character ranges
+            styleRuns:
+              - start: 0
+                length: 6      # "Design"
+                style:
+                  fontWeight: 700
+                  color: "#FF5733FF"
+              - start: 15
+                length: 6      # "export"
+                style:
+                  fontWeight: 700
+
+          # ── RECTANGLE: Hero image (image fill) ─────────────────────────────
+          - id: "rect-hero-image"
+            type: RECTANGLE
+            name: "Hero Image"
+            width: 600
+            height: 500
+            cornerRadius: 12
+            fills:
+              # IMAGE fill: asset stored in design.assets/images/
+              # Filename is first 16 chars of SHA-256 of image bytes + extension
+              - type: IMAGE
+                src: "./design.assets/images/abc123def456789a.png"
+                scaleMode: FILL
+
+          # ── INSTANCE: CTA button (references comp-button component) ─────────
+          - id: "inst-cta"
+            type: INSTANCE
+            name: "CTA Button"
+            x: 0
+            y: 580
+            width: 160
+            height: 48
+            componentId: "comp-button"
+            # Overrides: property paths relative to instance root
+            overrides:
+              "comp-button-label.text": "Get Started"
+              "comp-button-label.fontSize": 16
+
+      # ── FRAME: Features section ─────────────────────────────────────────────
+      - id: "frame-features"
+        type: FRAME
+        name: "Features"
+        x: 0
+        y: 900
+        width: 1440
+        height: 600
+        layout:
+          mode: HORIZONTAL
+          gap: 32
+          primaryAxisAlign: CENTER
+          counterAxisAlign: MIN
+          padding:
+            top: 80
+            right: 120
+            bottom: 80
+            left: 120
+        fills:
+          - type: SOLID
+            color: "#F8F8F8FF"
+        children:
+
+          # ── FRAME: Feature card with gradient fill ──────────────────────────
+          - id: "card-1"
+            type: FRAME
+            name: "Feature Card 1"
+            width: 360
+            height: 400
+            cornerRadius: 16
+            layout:
+              mode: VERTICAL
+              gap: 24
+              padding:
+                top: 32
+                right: 32
+                bottom: 32
+                left: 32
+            fills:
+              # Gradient fill: GRADIENT_LINEAR with transform matrix
+              # transform: [[m00, m01, m02], [m10, m11, m12]]
+              # For a top→bottom gradient: transform = [[1,0,0],[0,1,0]]
+              - type: GRADIENT_LINEAR
+                gradientStops:
+                  - position: 0.0
+                    color: "#FF5733FF"
+                  - position: 1.0
+                    color: "#AA3310FF"
+                gradientTransform:
+                  - [1.0, 0.0, 0.0]
+                  - [0.0, 1.0, 0.0]
+            effects:
+              - type: DROP_SHADOW
+                color: "#FF573326"    # 15% primary
+                offset: { x: 0, y: 16 }
+                radius: 32
+
+          # ── VECTOR: Custom icon (dual path + network representation) ────────
+          - id: "vec-icon"
+            type: VECTOR
+            name: "Arrow Icon"
+            width: 24
+            height: 24
+            fills:
+              - type: SOLID
+                color: "#FF5733FF"
+            # SVG path string — for external tools, renderers, and human inspection
+            path: "M0,12 L16,12 M10,6 L16,12 L10,18"
+            fillRule: NONZERO
+            # VectorNetwork — lossless structured data for round-trip fidelity
+            vectorNetwork:
+              vertices:
+                - x: 0
+                  y: 12
+                - x: 16
+                  y: 12
+                - x: 10
+                  y: 6
+                - x: 10
+                  y: 18
+              segments:
+                - start: 0
+                  end: 1
+                  # No tangents → straight line (omitted when {x:0,y:0})
+                - start: 1
+                  end: 2
+                - start: 1
+                  end: 3
+              regions: []
+
+          # ── ELLIPSE: Partial arc (donut) ────────────────────────────────────
+          - id: "ellipse-donut"
+            type: ELLIPSE
+            name: "Progress Ring"
+            width: 80
+            height: 80
+            fills:
+              - type: SOLID
+                color: "#FF5733FF"
+            strokes:
+              - color: "#DDDDDDFF"
+                weight: 8
+                align: INSIDE
+            # arcData present only when ellipse is not a full circle
+            arcData:
+              startingAngle: 0.0
+              endingAngle: 4.71238898038469    # 270° in radians (0.75 of full circle)
+              innerRadius: 0.7                 # 70% donut hole
+
+  # ── PAGE 2: Components library ─────────────────────────────────────────────
+  - id: "page-components"
+    name: "Components"
+    children:
+      - id: "frame-component-lib"
+        type: FRAME
+        name: "Component Library"
+        width: 1440
+        height: 800
+        fills:
+          - type: SOLID
+            color: "#FAFAFAFF"
+        children:
+          # STAR node
+          - id: "star-rating"
+            type: STAR
+            name: "Star Rating"
+            x: 100
+            y: 100
+            width: 32
+            height: 32
+            pointCount: 5
+            starInnerRadius: 0.4
+            fills:
+              - type: SOLID
+                color: "#FFB800FF"
+
+          # Masked group example
+          - id: "rect-mask"
+            type: RECTANGLE
+            name: "Clip Mask"
+            x: 200
+            y: 100
+            width: 200
+            height: 200
+            cornerRadius: 100    # Circle
+            isMask: true
+            maskType: ALPHA
+            fills:
+              - type: SOLID
+                color: "#FFFFFFFF"
+
+          # Node with multiple fills (layered)
+          - id: "frame-multi-fill"
+            type: FRAME
+            name: "Layered Fills"
+            x: 500
+            y: 100
+            width: 200
+            height: 200
+            fills:
+              # Bottom layer: solid base
+              - type: SOLID
+                color: "#FFFFFFFF"
+              # Top layer: semi-transparent gradient overlay
+              - type: GRADIENT_RADIAL
+                gradientStops:
+                  - position: 0.0
+                    color: "#FF573380"   # 50% transparent primary
+                  - position: 1.0
+                    color: "#FF573300"   # Fully transparent
+                gradientTransform:
+                  - [1.0, 0.0, 0.5]
+                  - [0.0, 1.0, 0.5]
+                opacity: 0.8
+
+          # Text with independent per-side border weights
+          - id: "frame-border-test"
+            type: FRAME
+            name: "Border Test"
+            x: 800
+            y: 100
+            width: 200
+            height: 100
+            fills:
+              - type: SOLID
+                color: "#FFFFFFFF"
+            strokes:
+              - color: "#FF5733FF"
+                align: INSIDE
+            independentStrokeWeights: true
+            borderTopWeight: 4
+            borderRightWeight: 1
+            borderBottomWeight: 4
+            borderLeftWeight: 1

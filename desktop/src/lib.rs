@@ -267,6 +267,12 @@ pub fn run() {
                         .accelerator("CmdOrCtrl+Shift+S")
                         .build(app)?,
                 )
+                .item(
+                    &MenuItemBuilder::new("Save as YAML…")
+                        .id("export-yaml")
+                        .accelerator("CmdOrCtrl+Shift+Y")
+                        .build(app)?,
+                )
                 .separator()
                 .item(
                     &MenuItemBuilder::new("Export…")
